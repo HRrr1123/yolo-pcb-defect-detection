@@ -23,6 +23,7 @@ outputs/history.db-journal
 *.log
 .DS_Store
 Thumbs.db
+outputs/evidence/_edge*/
 .pytest_cache/
 .mypy_cache/
 

@@ -54,12 +54,22 @@ def _extract_metrics(results) -> dict:
     f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0.0
 
     ap50 = getattr(box, "ap50", None) if box is not None else None
-    if ap50 is None:
-        ap50 = [rd.get(f"metrics/AP50_{n}", 0.0) for n in CLASS_NAMES]
-    per_class = {
-        CLASS_NAMES[i]: round(float(ap50[i]), 4)
-        for i in range(min(len(CLASS_NAMES), len(ap50)))
-    }
+    ap_idx = getattr(box, "ap_class_index", None) if box is not None else None
+    if ap50 is not None and ap_idx is not None:
+        # Ultralytics 8.4.x 仅返回有预测类别的 AP，必须用 ap_class_index 还原类别名
+        per_class = {
+            CLASS_NAMES[int(cid)]: round(float(ap50[i]), 4)
+            for i, cid in enumerate(ap_idx)
+            if 0 <= int(cid) < len(CLASS_NAMES)
+        }
+    elif ap50 is not None:
+        per_class = {
+            CLASS_NAMES[i]: round(float(ap50[i]), 4)
+            for i in range(min(len(CLASS_NAMES), len(ap50)))
+        }
+    else:
+        per_class = {n: round(float(rd.get(f"metrics/AP50_{n}", 0.0)), 4)
+                     for n in CLASS_NAMES}
     return {
         "map50": round(map50, 4),
         "map50_95": round(map50_95, 4),
@@ -71,15 +81,174 @@ def _extract_metrics(results) -> dict:
 
 
 def _extract_pr_points(results) -> list[tuple[float, float]]:
-    """提取总体 PR 曲线点。"""
+    """从旧版 Ultralytics 结果对象提取总体 PR 曲线点。"""
     box = getattr(results, "box", None)
     curves = getattr(box, "curves", None) if box is not None else None
-    if curves is None:
+    if curves is None or isinstance(curves, list):
         return []
     recall = np.asarray(getattr(curves, "recall", []), dtype=float).ravel()
     precision = np.asarray(getattr(curves, "precision", []), dtype=float).ravel()
     n = min(len(recall), len(precision))
     return [(float(recall[i]), float(precision[i])) for i in range(n)]
+
+
+def compute_pr_curve(
+    model,
+    image_paths: list[Path],
+    label_dir: Path,
+    iou_thres: float = 0.5,
+    imgsz: int = 640,
+    conf_floor: float = 0.25,
+) -> tuple[list[tuple[float, float]], float]:
+    """计算总体 PR 曲线与 AP@0.5（与 Ultralytics val 的 conf 过滤口径保持一致）。
+
+    返回 ([(recall, precision), ...], ap50)。按置信度降序贪心匹配 IoU>=iou_thres 的同类别框。
+    """
+    import cv2
+
+    samples: list[tuple[float, int, int]] = []  # (conf, cls, is_tp)
+    total_gt = 0
+    for img in image_paths:
+        lab = label_dir / f"{img.stem}.txt"
+        if not lab.exists():
+            continue
+        frame = cv2.imread(str(img))
+        if frame is None:
+            continue
+        h, w = frame.shape[:2]
+        gt: list[tuple[int, tuple[float, float, float, float]]] = []
+        for line in lab.read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if len(parts) < 5:
+                continue
+            cid = int(parts[0])
+            cx, cy, bw, bh = (float(v) for v in parts[1:5])
+            gt.append((cid, ((cx - bw / 2) * w, (cy - bh / 2) * h,
+                             (cx + bw / 2) * w, (cy + bh / 2) * h)))
+        total_gt += len(gt)
+        res = model.predict(str(img), imgsz=imgsz, conf=conf_floor,
+                            iou=iou_thres, verbose=False)[0]
+        boxes = res.boxes
+        if boxes is None or len(boxes) == 0:
+            continue
+        xyxy = boxes.xyxy.cpu().numpy()
+        confs = boxes.conf.cpu().numpy()
+        clss = boxes.cls.cpu().numpy().astype(int)
+        preds = [(float(confs[i]), int(clss[i]),
+                  tuple(float(v) for v in xyxy[i])) for i in range(len(xyxy))]
+        preds.sort(key=lambda x: x[0], reverse=True)
+        matched_gt: set[int] = set()
+        for pconf, pcid, pbox in preds:
+            best_iou, best_gi = 0.0, -1
+            for gi, (gcid, gbox) in enumerate(gt):
+                if gi in matched_gt or gcid != pcid:
+                    continue
+                ov = _box_iou(pbox, gbox)
+                if ov > best_iou:
+                    best_iou, best_gi = ov, gi
+            if best_iou >= iou_thres:
+                matched_gt.add(best_gi)
+                samples.append((pconf, pcid, 1))
+            else:
+                samples.append((pconf, pcid, 0))
+
+    if total_gt == 0 or not samples:
+        return [], 0.0
+
+    # 按置信度降序累计 TP/FP，得到平滑单调的 PR 曲线
+    points: list[tuple[float, float]] = [(0.0, 1.0)]
+    tp = fp = 0
+    for _, _, is_tp in samples:
+        if is_tp:
+            tp += 1
+        else:
+            fp += 1
+        recall = tp / total_gt
+        precision = tp / (tp + fp)
+        points.append((recall, precision))
+    points.append((points[-1][0], 0.0))
+
+    # AP = PR 曲线下面积（单调包络近似，与 VOC AP 一致）
+    ap = 0.0
+    prev_r, prev_p = points[0]
+    for r, p in points[1:]:
+        ap += (r - prev_r) * (p + prev_p) / 2.0
+        prev_r, prev_p = r, p
+    return points, round(ap, 4)
+
+
+def _box_iou(a: tuple[float, float, float, float],
+             b: tuple[float, float, float, float]) -> float:
+    """计算两个 xyxy 框的 IoU。"""
+    ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
+    ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+    area_a = max(0.0, a[2] - a[0]) * max(0.0, a[3] - a[1])
+    area_b = max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
+    union = area_a + area_b - inter
+    return inter / union if union > 0 else 0.0
+
+
+def compute_confusion_matrix(
+    model,
+    image_paths: list[Path],
+    label_dir: Path,
+    iou_thres: float = 0.5,
+    imgsz: int = 640,
+) -> np.ndarray:
+    """按 IoU 匹配真值与预测框，统计 6×6 混淆矩阵（行=真实类，列=预测类）。
+
+    不依赖 Ultralytics 的 confusion_matrix.matrix（8.4.x 在部分版本返回全零矩阵）。
+    """
+    import cv2
+
+    n = len(CLASS_NAMES)
+    cm = np.zeros((n, n), dtype=int)
+    for img in image_paths:
+        lab = label_dir / f"{img.stem}.txt"
+        if not lab.exists():
+            continue
+        frame = cv2.imread(str(img))
+        if frame is None:
+            continue
+        h, w = frame.shape[:2]
+        gt: list[tuple[int, tuple[float, float, float, float]]] = []
+        for line in lab.read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if len(parts) < 5:
+                continue
+            cid = int(parts[0])
+            cx, cy, bw, bh = (float(v) for v in parts[1:5])
+            box = ((cx - bw / 2) * w, (cy - bh / 2) * h,
+                   (cx + bw / 2) * w, (cy + bh / 2) * h)
+            gt.append((cid, box))
+        if not gt:
+            continue
+        res = model.predict(str(img), imgsz=imgsz, conf=0.25, verbose=False)[0]
+        boxes = res.boxes
+        if boxes is None or len(boxes) == 0:
+            continue
+        xyxy = boxes.xyxy.cpu().numpy()
+        clss = boxes.cls.cpu().numpy().astype(int)
+        preds: list[tuple[int, tuple[float, float, float, float]]] = [
+            (int(clss[i]), tuple(float(v) for v in xyxy[i]))
+            for i in range(len(xyxy))
+        ]
+        pairs = []
+        for pi, (_, pb) in enumerate(preds):
+            for gi, (_, gb) in enumerate(gt):
+                ov = _box_iou(pb, gb)
+                if ov >= iou_thres:
+                    pairs.append((ov, pi, gi))
+        used_p: set[int] = set()
+        used_g: set[int] = set()
+        for _, pi, gi in sorted(pairs, reverse=True):
+            if pi in used_p or gi in used_g:
+                continue
+            cm[gt[gi][0], preds[pi][0]] += 1
+            used_p.add(pi)
+            used_g.add(gi)
+    return cm
 
 
 def export_misclassified(
@@ -186,29 +355,29 @@ def evaluate(
             if isinstance(v, (int, float, str)):
                 writer.writerow([k, v])
 
-    cm = getattr(results, "confusion_matrix", None)
-    cm_mat = getattr(cm, "matrix", None) if cm is not None else None
-    if cm_mat is not None:
-        mat = np.asarray(cm_mat)
-        # Ultralytics 混淆矩阵含背景类，取前 6x6 对应 6 个缺陷类
-        n = len(CLASS_NAMES)
-        if mat.shape[0] >= n and mat.shape[1] >= n:
-            plot_confusion_matrix(mat[:n, :n], CLASS_NAMES, out / "confusion_matrix.png")
-            metrics["confusion_matrix"] = mat[:n, :n].astype(int).tolist()
-
-    pr = _extract_pr_points(results)
-    if pr:
-        plot_pr_curve(pr, ap=metrics["map50"], out_path=out / "pr_curve.png")
-
-    # 抽样误判/低置信度样本（仅当 limit 未限制或目录可读时）
+    # 抽样误判/低置信度样本 + 按 IoU 匹配直接计算 PR 曲线与 6×6 混淆矩阵
     try:
         data_cfg = load_yaml(data_path)
         img_dir = resolve_path(data_cfg["path"]) / data_cfg.get(split, f"images/{split}")
         if img_dir.exists():
             recs = export_misclassified(model, img_dir, out / "misclassified", conf, iou)
             metrics["misclassified_samples"] = len(recs)
+            eval_images = sorted(img_dir.glob("*.jpg"))[:limit] if limit > 0 else sorted(img_dir.glob("*.jpg"))
+            label_dir = resolve_path(data_cfg["path"]) / f"labels/{split}"
+            if label_dir.exists() and eval_images:
+                pr, ap50 = compute_pr_curve(model, eval_images, label_dir, iou, imgsz, conf)
+                if pr:
+                    plot_pr_curve(pr, ap=ap50, out_path=out / "pr_curve.png")
+                    metrics["ap50_pr_curve"] = ap50
+                mat = compute_confusion_matrix(model, eval_images, label_dir, iou, imgsz)
+                plot_confusion_matrix(mat, CLASS_NAMES, out / "confusion_matrix.png",
+                                      title=f"Confusion Matrix ({split}, n={len(eval_images)})")
+                metrics["confusion_matrix"] = mat.astype(int).tolist()
     except Exception as exc:  # noqa: BLE001
-        metrics["misclassified_error"] = str(exc)
+        metrics["confusion_matrix_error"] = str(exc)
+        pr = _extract_pr_points(results)
+        if pr:
+            plot_pr_curve(pr, ap=metrics["map50"], out_path=out / "pr_curve.png")
 
     (out / "metrics.json").write_text(
         json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8"
