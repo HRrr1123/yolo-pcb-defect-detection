@@ -9,15 +9,26 @@ env/
 
 # 数据与产物（大文件/生成物不入库）
 data/pcb_yolo/
-outputs/weights/
 outputs/runs/
 outputs/detections/
-outputs/metrics/
 outputs/history.db
 outputs/history.db-journal
 *.pt
 *.onnx
 !yolov8n.pt
+
+# 交付必需的训练权重与核心指标证据（入库，保证从仓库可直接复现）
+!outputs/weights/
+!outputs/weights/best.pt
+!outputs/metrics/
+outputs/metrics/*
+!outputs/metrics/*.json
+!outputs/metrics/*.csv
+!outputs/metrics/*.txt
+!outputs/metrics/*.png
+!outputs/metrics/misclassified/
+outputs/metrics/misclassified/*
+!outputs/metrics/misclassified/*.jpg
 
 # 临时与日志
 *.log
@@ -26,6 +37,7 @@ Thumbs.db
 outputs/evidence/_edge*/
 .pytest_cache/
 .mypy_cache/
+.workbuddy/
 
 # 保留可分享样例与配置、文档
 !samples/

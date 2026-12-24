@@ -1,0 +1,9 @@
+{
+  "total_images": 10668,
+  "total_boxes": 21664,
+  "dropped_boxes": 0,
+  "clipped_boxes": 0,
+  "missing_images": [],
+  "missing_xml": [],
+  "warnings": []
+}

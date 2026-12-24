@@ -1,0 +1,15 @@
+metric,value
+map50,0.7029
+map50_95,0.2859
+precision,0.8479
+recall,0.7203
+f1,0.7789
+weights,D:\YOLO_PCB_WB\outputs\weights\best.pt
+weights_source,trained
+data,D:\YOLO_PCB_WB\configs\data.yaml
+split,test
+limit,300
+conf,0.25
+iou,0.5
+elapsed_sec,29.66
+evaluated_images,300

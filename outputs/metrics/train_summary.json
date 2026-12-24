@@ -1,0 +1,17 @@
+{
+  "model": "yolov8n.pt",
+  "data": "D:\\YOLO_PCB_WB\\configs\\data_subset.yaml",
+  "subset_size": 1500,
+  "epochs": 10,
+  "device": "cpu",
+  "elapsed_sec": 1849.0,
+  "best_weights": "D:\\YOLO_PCB_WB\\outputs\\weights\\best.pt",
+  "metrics": {
+    "metrics/precision(B)": 0.8748692938277148,
+    "metrics/recall(B)": 0.7896074064053207,
+    "metrics/mAP50(B)": 0.8558498818999548,
+    "metrics/mAP50-95(B)": 0.38284557452858825,
+    "fitness": 0.38284557452858825
+  },
+  "save_dir": "D:\\YOLO_PCB_WB\\outputs\\runs\\pcb_yolo8n_strong"
+}

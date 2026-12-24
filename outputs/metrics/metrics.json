@@ -1,0 +1,76 @@
+{
+  "map50": 0.7029,
+  "map50_95": 0.2859,
+  "precision": 0.8479,
+  "recall": 0.7203,
+  "f1": 0.7789,
+  "per_class_ap50": {
+    "missing_hole": 0.98,
+    "mouse_bite": 0.7223,
+    "open_circuit": 0.6349,
+    "short": 0.686,
+    "spur": 0.6359,
+    "spurious_copper": 0.5581
+  },
+  "weights": "D:\\YOLO_PCB_WB\\outputs\\weights\\best.pt",
+  "weights_source": "trained",
+  "data": "D:\\YOLO_PCB_WB\\configs\\data.yaml",
+  "split": "test",
+  "limit": 300,
+  "conf": 0.25,
+  "iou": 0.5,
+  "elapsed_sec": 29.66,
+  "evaluated_images": 300,
+  "misclassified_samples": 20,
+  "ap50_pr_curve": 0.6634,
+  "confusion_matrix": [
+    [
+      124,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      74,
+      0,
+      0,
+      1,
+      0
+    ],
+    [
+      0,
+      2,
+      51,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      61,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      67,
+      2
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      1,
+      56
+    ]
+  ]
+}
