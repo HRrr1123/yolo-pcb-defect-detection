@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+*.egg-info/
+
+# 数据与产物（大文件/生成物不入库）
+data/pcb_yolo/
+outputs/weights/
+outputs/runs/
+outputs/detections/
+outputs/metrics/
+outputs/history.db
+outputs/history.db-journal
+*.pt
+*.onnx
+
+# 临时与日志
+*.log
+.DS_Store
+Thumbs.db
+.pytest_cache/
+.mypy_cache/
+
+# 保留可分享样例与配置、文档
+!samples/
+!configs/

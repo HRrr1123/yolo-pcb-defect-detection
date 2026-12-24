@@ -1,0 +1,17 @@
+# 基于 YOLO 的 PCB 表面缺陷检测系统依赖清单
+# Python 3.10 - 3.13；无 GPU 环境使用 CPU 版 torch
+# 安装 CPU 版 torch: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+# 其余依赖: pip install -r requirements.txt
+torch>=2.2.0
+torchvision>=0.17.0
+ultralytics>=8.3.0,<9.0.0
+opencv-python>=4.8.0
+pillow>=10.0.0
+numpy>=1.24.0,<2.0.0
+pandas>=2.0.0
+matplotlib>=3.7.0
+PyYAML>=6.0
+fastapi>=0.110.0
+uvicorn>=0.29.0
+python-multipart>=0.0.9
+pytest>=8.0.0
