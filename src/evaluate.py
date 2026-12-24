@@ -114,6 +114,24 @@ def export_misclassified(
     return records
 
 
+def _make_limited_data_yaml(
+    data_yaml: Path, split: str, limit: int, out_dir: Path
+) -> Path:
+    """生成仅含前 limit 张图片的临时 data.yaml（兼容新版 Ultralytics val）。"""
+    cfg = load_yaml(data_yaml)
+    img_dir = resolve_path(cfg["path"]) / cfg.get(split, f"images/{split}")
+    images = sorted(img_dir.glob("*.jpg"))[:limit]
+    list_file = out_dir / f"eval_{split}_{limit}_list.txt"
+    list_file.write_text("\n".join(str(p.resolve()) for p in images), encoding="utf-8")
+    limited = dict(cfg)
+    limited[split] = str(list_file)
+    limited["path"] = str(resolve_path(cfg["path"]).resolve())
+    out_yaml = out_dir / f"eval_{split}_{limit}.yaml"
+    from src.utils.config import dump_yaml
+    dump_yaml(limited, out_yaml)
+    return out_yaml
+
+
 def evaluate(
     weights: str | Path | None = None,
     data_yaml: str | Path = "configs/data.yaml",
@@ -132,11 +150,14 @@ def evaluate(
     out = resolve_path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
 
-    model = YOLO(str(w_path))
-    kwargs = dict(data=str(data_path), split=split, conf=conf, iou=iou,
-                  imgsz=imgsz, device="cpu", workers=0, plots=False, verbose=False)
+    # 新版 Ultralytics 的 val() 不再支持 limit 参数，改用临时图片清单实现子集评估
+    eval_data = data_path
     if limit > 0:
-        kwargs["limit"] = limit
+        eval_data = _make_limited_data_yaml(data_path, split, limit, out)
+
+    model = YOLO(str(w_path))
+    kwargs = dict(data=str(eval_data), split=split, conf=conf, iou=iou,
+                  imgsz=imgsz, device="cpu", workers=0, plots=False, verbose=False)
 
     t0 = time.time()
     results = model.val(**kwargs)

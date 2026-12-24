@@ -17,6 +17,7 @@ outputs/history.db
 outputs/history.db-journal
 *.pt
 *.onnx
+!yolov8n.pt
 
 # 临时与日志
 *.log

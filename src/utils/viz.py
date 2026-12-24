@@ -71,11 +71,17 @@ def draw_boxes(
             else ID_TO_CLASS.get(int(labels[i]), str(labels[i]))
         )
         text = f"{name} {scores[i]:.2f}" if scores is not None else str(name)
-        ty = max(0, y1 - 4)
         (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, font_scale, 1)
-        cv2.rectangle(canvas, (x1, max(0, ty - th - 4)), (x1 + tw + 4, ty + 2), color, -1)
+        # 框贴近顶部时把标签放到框内下方，避免文字被裁切
+        if y1 >= th + 8:
+            ty = y1 - 4
+            label_top = ty - th - 4
+        else:
+            ty = y2 + th + 2
+            label_top = y2 + 2
+        cv2.rectangle(canvas, (x1, label_top), (x1 + tw + 4, label_top + th + 6), color, -1)
         cv2.putText(
-            canvas, text, (x1 + 2, ty),
+            canvas, text, (x1 + 2, label_top + th + 2),
             cv2.FONT_HERSHEY_SIMPLEX, font_scale, (255, 255, 255), 1, cv2.LINE_AA,
         )
     return canvas

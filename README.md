@@ -22,7 +22,14 @@ data/        转换后的 YOLO 数据集（运行时生成，不入库）
 outputs/     权重、指标、图表、检测记录（运行时生成，不入库）
 ```
 
-## 环境安装
+## 环境说明
+
+本项目在 **Python 3.12（CPU）** 环境下开发验证，推荐直接使用本机已配置好的
+`C:\Program Files\Python312\python.exe`（已含 torch 2.7.1+cpu、torchvision、
+ultralytics、opencv-python、numpy、pandas、matplotlib、PyYAML、fastapi、uvicorn、
+python-multipart、pytest、httpx）。
+
+若在全新环境安装：
 
 ```bash
 # 1. 安装 CPU 版 PyTorch（无 GPU 环境）
@@ -33,24 +40,34 @@ pip install -r requirements.txt
 python scripts/setup_env.py
 ```
 
-## 快速开始（M3 完成后可用）
+> 预训练权重 `yolov8n.pt` 已随仓库提供（从 ModelScope `AI-ModelScope/yolov8` 获取），
+> 无需联网即可训练；Ultralytics 首次运行时若检测到同目录已有该文件则直接复用。
+
+## 快速开始
 
 ```bash
-# 1. VOC → YOLO 转换、清洗、划分
+# 1. VOC → YOLO 转换、清洗、划分（约 3 分钟）
 python -m src.data.split_dataset
 
-# 2. 训练（CPU 小样本微调）
+# 2. 训练（CPU 小样本微调；默认 configs/train.yaml）
 python -m src.train
+#    增强训练：python -m src.train --config configs/train_strong.yaml
 
 # 3. 评估（独立测试集）
-python -m src.evaluate
+python -m src.evaluate --limit 300
+#    全量测试集：python -m src.evaluate
 
-# 4. 单图推理
-python -m src.infer --source path/to/image.jpg
+# 4. 单图 / 批量推理
+python -m src.infer --source samples --out outputs/detections
 
-# 5. 启动 Web 演示界面
-uvicorn src.app:app --host 127.0.0.1 --port 8000
+# 5. 启动 Web 演示界面（浏览器访问 http://127.0.0.1:8000）
+python -m uvicorn src.app:app --host 127.0.0.1 --port 8000
+
+# 6. 单元测试
+python -m pytest tests/ -q
 ```
+
+Windows 一键复现脚本：`scripts/run_all.bat`（需先将其中的 `python` 指向 Python 3.12）。
 
 > 原始数据集位于 `D:/biyesheji/DS/VOC_PCB`，不纳入 Git 仓库；可通过 `configs/` 或命令行参数调整路径。
 

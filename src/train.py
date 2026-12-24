@@ -88,6 +88,9 @@ def build_train_args(cfg: dict, data_yaml: Path) -> dict:
     ]
     args = {k: cfg[k] for k in keys if k in cfg}
     args["data"] = str(data_yaml)
+    # Ultralytics 对相对 project 会拼到 runs/detect 下，统一解析为绝对路径
+    if "project" in args:
+        args["project"] = str(resolve_path(args["project"]))
     return args
 
 

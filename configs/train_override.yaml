@@ -1,0 +1,15 @@
+model: yolov8n.pt
+data: configs/data.yaml
+epochs: 3
+imgsz: 640
+batch: 8
+lr0: 0.01
+device: cpu
+seed: 42
+workers: 0
+subset_size: 300
+project: outputs/runs
+name: pcb_yolo8n
+exist_ok: true
+conf: 0.25
+iou: 0.45
